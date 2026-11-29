@@ -21,7 +21,7 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
-BASE_URL = "https://rkdy-linkgen.wasmer.app"
+BASE_URL = "https://rkdylinkgen.wasmer.app"
 OUTPUT_DIR = Path("Output")
 
 # Show the source server in category TXT channel names.
