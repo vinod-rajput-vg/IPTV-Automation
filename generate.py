@@ -42,6 +42,9 @@ VALIDATION_WORKERS = 8
 # Bounded retries prevent scheduled runs from looping indefinitely.
 CATALOG_REFRESH_ROUNDS = 3
 CATALOG_REFRESH_RETRY_SECONDS = 10
+
+class ExternalAPIUnavailable(RuntimeError):
+    """The external catalog API rejected or could not serve this request."""
 def fetch_server_list() -> list[tuple[int, str]]:
     """Read server keys exposed by the website's public api.php endpoint."""
     request = Request(
@@ -72,14 +75,12 @@ def fetch_server_list() -> list[tuple[int, str]]:
         print(f"Server-list response headers: {diagnostic_headers}", file=sys.stderr)
         print(f"Server-list response body (first 1000 bytes): {response_body}", file=sys.stderr)
         if exc.code == 402:
-            message = (
-                "HTTP 402 from the external API. The endpoint owner must confirm "
-                "whether GitHub Actions access is permitted and provide the "
-                "official access method. No access-control workaround was attempted."
-            )
-        else:
-            message = f"Server list unavailable (HTTP {exc.code})."
-        raise RuntimeError(message) from exc
+            raise ExternalAPIUnavailable(
+                "The external API returned HTTP 402. No files were changed; "
+                "the existing generated catalogs and playlists were preserved. "
+                "The API owner must confirm the supported automated access method."
+            ) from exc
+        raise RuntimeError(f"Server list unavailable (HTTP {exc.code}).") from exc
     except URLError as exc:
         raise RuntimeError(f"Could not reach server list: {exc.reason}") from exc
     except json.JSONDecodeError as exc:
@@ -136,6 +137,12 @@ def fetch_catalog(server_id: int) -> list[dict]:
         print(f"Catalog request URL: {exc.geturl()}", file=sys.stderr)
         print(f"Catalog response headers: {diagnostic_headers}", file=sys.stderr)
         print(f"Catalog response body (first 1000 bytes): {response_body}", file=sys.stderr)
+        if exc.code == 402:
+            raise ExternalAPIUnavailable(
+                "The external channel catalog returned HTTP 402. "
+                "No files were changed; existing generated files were preserved. "
+                "The API owner must confirm the supported automated access method."
+            ) from exc
         raise RuntimeError(
             f"Catalog access denied or unavailable (HTTP {exc.code}). "
             "Check the response diagnostics and confirm the supported access method "
@@ -671,6 +678,13 @@ def main() -> int:
             print(f"Removed {removed_json} obsolete JSON files from {OUTPUT_DIR}.")
         for path in outputs:
             print(f"Wrote {path}.")
+        return 0
+    except ExternalAPIUnavailable as exc:
+        # A 402 is an external access-policy/service response, not a generator bug.
+        # Exit successfully with a prominent warning so scheduled runs do not
+        # repeatedly fail, while leaving every existing generated file untouched.
+        print(f"::warning::{exc}", file=sys.stderr)
+        print("Catalog refresh was skipped; existing generated files were preserved.")
         return 0
     except Exception as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
