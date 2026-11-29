@@ -680,12 +680,11 @@ def main() -> int:
             print(f"Wrote {path}.")
         return 0
     except ExternalAPIUnavailable as exc:
-        # A 402 is an external access-policy/service response, not a generator bug.
-        # Exit successfully with a prominent warning so scheduled runs do not
-        # repeatedly fail, while leaving every existing generated file untouched.
-        print(f"::warning::{exc}", file=sys.stderr)
-        print("Catalog refresh was skipped; existing generated files were preserved.")
-        return 0
+        # Do not report a skipped refresh as a successful update.
+        # Preserve existing generated files and fail visibly until API access is authorized.
+        print(f"ERROR: {exc}", file=sys.stderr)
+        print("::error::Channel refresh did not run; existing streams were not updated.")
+        return 1
     except Exception as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
