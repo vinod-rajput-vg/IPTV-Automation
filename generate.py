@@ -55,7 +55,31 @@ def fetch_server_list() -> list[tuple[int, str]]:
                 raise RuntimeError(f"Server list returned HTTP {response.status}")
             payload = json.loads(response.read().decode("utf-8"))
     except HTTPError as exc:
-        raise RuntimeError(f"Server list unavailable (HTTP {exc.code}).") from exc
+        response_body = exc.read(1000).decode("utf-8", errors="replace")
+        diagnostic_headers = {
+            name: exc.headers.get(name)
+            for name in (
+                "Content-Type",
+                "Server",
+                "X-Request-ID",
+                "X-Wasmer-Request-Id",
+                "X-Edge-Request-Outcome",
+                "X-Edge-Region",
+            )
+            if exc.headers.get(name)
+        }
+        print(f"Server-list request URL: {exc.geturl()}", file=sys.stderr)
+        print(f"Server-list response headers: {diagnostic_headers}", file=sys.stderr)
+        print(f"Server-list response body (first 1000 bytes): {response_body}", file=sys.stderr)
+        if exc.code == 402:
+            message = (
+                "HTTP 402 from the external API. The endpoint owner must confirm "
+                "whether GitHub Actions access is permitted and provide the "
+                "official access method. No access-control workaround was attempted."
+            )
+        else:
+            message = f"Server list unavailable (HTTP {exc.code})."
+        raise RuntimeError(message) from exc
     except URLError as exc:
         raise RuntimeError(f"Could not reach server list: {exc.reason}") from exc
     except json.JSONDecodeError as exc:
@@ -96,10 +120,26 @@ def fetch_catalog(server_id: int) -> list[dict]:
                 raise RuntimeError(f"Catalog returned HTTP {response.status}")
             payload = json.loads(response.read().decode("utf-8"))
     except HTTPError as exc:
+        response_body = exc.read(1000).decode("utf-8", errors="replace")
+        diagnostic_headers = {
+            name: exc.headers.get(name)
+            for name in (
+                "Content-Type",
+                "Server",
+                "X-Request-ID",
+                "X-Wasmer-Request-Id",
+                "X-Edge-Request-Outcome",
+                "X-Edge-Region",
+            )
+            if exc.headers.get(name)
+        }
+        print(f"Catalog request URL: {exc.geturl()}", file=sys.stderr)
+        print(f"Catalog response headers: {diagnostic_headers}", file=sys.stderr)
+        print(f"Catalog response body (first 1000 bytes): {response_body}", file=sys.stderr)
         raise RuntimeError(
             f"Catalog access denied or unavailable (HTTP {exc.code}). "
-            "The website may only serve this endpoint in its own browser context. "
-            "No browser-session or access-control bypass is attempted."
+            "Check the response diagnostics and confirm the supported access method "
+            "with the API owner. No browser-session or access-control bypass is attempted."
         ) from exc
     except URLError as exc:
         raise RuntimeError(f"Could not reach channel catalog: {exc.reason}") from exc
